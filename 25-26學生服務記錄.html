@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>學生服務時數登記</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>body { font-family: system-ui, sans-serif; }</style>
+</head>
+<body class="bg-gray-50 min-h-screen py-8">
+<div class="max-w-4xl mx-auto bg-white shadow-xl rounded-3xl p-8">
+<h1 class="text-3xl font-bold text-center text-blue-600 mb-2">學生服務時數登記表</h1>
+<p class="text-center text-gray-500 mb-8">一次過填多位學生 • 自動儲存到 Google Sheets</p>
+
+<!-- 填寫老師 -->
+<div class="mb-8">
+<label class="block text-sm font-medium mb-2">填寫老師姓名 <span class="text-red-500">*</span></label>
+<input id="teacher" type="text"
+class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:border-blue-500"
+placeholder="例如：陳老師" required>
+</div>
+
+<!-- 學生列表 -->
+<div id="students-container" class="space-y-6"></div>
+
+<!-- 加學生按鈕 -->
+<button onclick="addStudentRow()"
+class="w-full bg-green-500 hover:bg-green-600 text-white font-medium py-4 rounded-2xl flex items-center justify-center gap-2 mt-6">
+<span class="text-2xl">+</span> 加一位學生
+</button>
+
+<!-- 提交按鈕 -->
+<button onclick="submitAll()"
+class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-5 rounded-2xl mt-8 text-lg">
+提交全部資料
+</button>
+</div>
+
+<script>
+// === 下拉選單選項（已按你最新要求設定）===
+const classOptions = [];
+for (let g = 1; g <= 5; g++) {
+for (let l of ['A','B','C','D']) classOptions.push(g + l);
+}
+const classNumberOptions = Array.from({length: 40}, (_, i) => (i + 1).toString());
+const roleOptions = ["班長", "副班長", "科長", "圖書館服務生", "康樂股長", "衛生股長", "總務股長", "風紀股長", "服務股長", "其他"];
+
+let rowCount = 0;
+
+// 日期轉成 1/9/2025 格式（你要求的格式）
+function formatDateForSheets(dateValue) {
+if (!dateValue) return '';
+const d = new Date(dateValue);
+return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+}
+
+function addStudentRow() {
+rowCount++;
+const container = document.getElementById('students-container');
+const row = document.createElement('div');
+row.className = 'bg-gray-50 border border-gray-200 rounded-2xl p-6';
+row.innerHTML = `
+<div class="flex justify-between items-center mb-4">
+<h3 class="font-semibold text-lg">學生 ${rowCount}</h3>
+<button onclick="this.closest('.bg-gray-50').remove()" class="text-red-500 hover:text-red-600 text-xl">🗑</button>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<div>
+<label class="block text-sm font-medium mb-1">學生姓名 <span class="text-red-500">*</span></label>
+<input type="text" class="student-name w-full px-4 py-3 border border-gray-300 rounded-xl" placeholder="例如：李小明" required>
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">班別 <span class="text-red-500">*</span></label>
+<select class="student-class w-full px-4 py-3 border border-gray-300 rounded-xl">
+${classOptions.map(opt => `<option>${opt}</option>`).join('')}
+</select>
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">班號 <span class="text-red-500">*</span></label>
+<select class="student-classNumber w-full px-4 py-3 border border-gray-300 rounded-xl">
+${classNumberOptions.map(opt => `<option>${opt}</option>`).join('')}
+</select>
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">開始時間 <span class="text-red-500">*</span></label>
+<input type="date" class="student-start w-full px-4 py-3 border border-gray-300 rounded-xl" required>
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">結束時間 <span class="text-red-500">*</span></label>
+<input type="date" class="student-end w-full px-4 py-3 border border-gray-300 rounded-xl" required>
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">職務名稱</label>
+<input type="text" class="student-position w-full px-4 py-3 border border-gray-300 rounded-xl" placeholder="例如：圖書館助理">
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">學生角色 <span class="text-red-500">*</span></label>
+<select class="student-role w-full px-4 py-3 border border-gray-300 rounded-xl">
+${roleOptions.map(opt => `<option>${opt}</option>`).join('')}
+</select>
+</div>
+<div>
+<label class="block text-sm font-medium mb-1">服務時數 <span class="text-red-500">*</span></label>
+<input type="number" step="0.5" min="0" class="student-hours w-full px-4 py-3 border border-gray-300 rounded-xl" placeholder="例如：3.5" required>
+</div>
+</div>
+`;
+container.appendChild(row);
+}
+
+window.onload = () => addStudentRow();
+
+async function submitAll() {
+const teacher = document.getElementById('teacher').value.trim();
+if (!teacher) return alert('請輸入填寫老師姓名！');
+
+const students = [];
+const rows = document.querySelectorAll('#students-container > div');
+
+for (let row of rows) {
+const name = row.querySelector('.student-name').value.trim();
+const className = row.querySelector('.student-class').value;
+const classNumber = row.querySelector('.student-classNumber').value;
+const startRaw = row.querySelector('.student-start').value;
+const endRaw = row.querySelector('.student-end').value;
+const position = row.querySelector('.student-position').value.trim();
+const role = row.querySelector('.student-role').value;
+const hours = row.querySelector('.student-hours').value;
+
+if (!name || !className || !classNumber || !startRaw || !endRaw || !hours) {
+return alert('請填齊每位學生嘅姓名、班別、班號、開始時間、結束時間同時數！');
+}
+students.push({
+name,
+class: className,
+classNumber,
+start: formatDateForSheets(startRaw),
+end: formatDateForSheets(endRaw),
+position,
+role,
+hours: parseFloat(hours)
+});
+}
+
+if (students.length === 0) return alert('至少加一位學生先！');
+
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxSfAitPx8JOdzaQBq3w73CMPbDmi-NArnpJioyYWnv4Bgjdwug0vVzua5RehQOWFOy/exec'; // ← 記住貼你最新部署嘅 URL！
+
+try {
+const res = await fetch(WEB_APP_URL, {
+method: 'POST',
+body: JSON.stringify({ teacher, students }),
+headers: { 'Content-Type': 'application/json' }
+});
+const result = await res.json();
+
+if (result.status === 'success') {
+alert(`✅ 成功提交 ${students.length} 位學生資料！（日期已轉成 1/9/2025 格式）`);
+document.getElementById('students-container').innerHTML = '';
+addStudentRow();
+} else {
+alert('提交失敗：' + (result.message || '未知錯誤'));
+}
+} catch(err) {
+console.error('完整錯誤:', err);
+alert('網絡錯誤！\n請按 F12 抄低 Console 紅色訊息畀我！');
+}
+}
+</script>
+</body>
+</html>
+
